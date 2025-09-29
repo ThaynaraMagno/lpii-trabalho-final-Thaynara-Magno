@@ -1,38 +1,40 @@
 # Compilador C++
 CXX = g++
 
-# Flags de compilação:
-# -Isrc: Informa ao compilador para procurar arquivos de cabeçalho (.hpp) no diretório 'src'
-# -std=c++17: Usa o padrão C++17
-# -Wall: Mostra todos os avisos (warnings)
-# -pthread: Essencial para linkar a biblioteca de threads
+# Flags de compilação
 CXXFLAGS = -Isrc -std=c++17 -Wall -pthread
-
-# Nome do executável final
-TARGET = test_logger
 
 # Diretórios
 SRCDIR = src
 OBJDIR = obj
 
-# Encontra automaticamente todos os arquivos .cpp no diretório de fontes
-SOURCES := $(wildcard $(SRCDIR)/*.cpp)
+# --- Configuração do Servidor ---
+SERVER_TARGET = chat_server
+SERVER_MAIN = $(SRCDIR)/server_main.cpp
+SERVER_SOURCES := $(wildcard $(SRCDIR)/Server.cpp $(SRCDIR)/ClientHandler.cpp $(SRCDIR)/ChatRoom.cpp $(SRCDIR)/Logger.cpp)
+SERVER_OBJS := $(SERVER_SOURCES:$(SRCDIR)/%.cpp=$(OBJDIR)/%.o) $(OBJDIR)/server_main.o
 
-# Gera a lista de arquivos objeto (.o) correspondentes, colocando-os no diretório de objetos
-OBJECTS := $(SOURCES:$(SRCDIR)/%.cpp=$(OBJDIR)/%.o)
+# --- Configuração do Cliente ---
+CLIENT_TARGET = chat_client
+CLIENT_MAIN = $(SRCDIR)/client_main.cpp
+CLIENT_OBJS := $(OBJDIR)/client_main.o
 
-# Regra principal: o que fazer quando 'make' é executado
-all: $(TARGET)
+# Regra principal: 'make all' compila ambos
+all: $(SERVER_TARGET) $(CLIENT_TARGET)
 
-# Regra para linkar os arquivos objeto e criar o executável
-$(TARGET): $(OBJECTS)
-	$(CXX) $(CXXFLAGS) -o $(TARGET) $(OBJECTS)
+# Regra para compilar o servidor
+$(SERVER_TARGET): $(SERVER_OBJS)
+	$(CXX) $(CXXFLAGS) -o $(SERVER_TARGET) $(SERVER_OBJS)
 
-# Regra para compilar os arquivos .cpp (de src/) em .o (para obj/)
+# Regra para compilar o cliente
+$(CLIENT_TARGET): $(CLIENT_OBJS)
+	$(CXX) $(CXXFLAGS) -o $(CLIENT_TARGET) $(CLIENT_OBJS)
+
+# Regra genérica para compilar qualquer .cpp de src/ para obj/
 $(OBJDIR)/%.o: $(SRCDIR)/%.cpp
-	@mkdir -p $(OBJDIR) # Cria o diretório de objetos, se não existir
+	@mkdir -p $(OBJDIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 # Regra para limpar os arquivos gerados
 clean:
-	rm -rf $(OBJDIR) $(TARGET) server_log.txt
+	rm -rf $(OBJDIR) $(SERVER_TARGET) $(CLIENT_TARGET) server_log.txt
