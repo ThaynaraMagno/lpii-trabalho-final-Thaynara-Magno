@@ -1,30 +1,23 @@
-
-//Sala de conferencia
 #pragma once
-
 #include <vector>
 #include <string>
 #include <mutex>
-#include <memory> // Para std::shared_ptr
+#include <memory>
+#include <deque>
 
-// Forward declaration para evitar dependência circular com ClientHandler
 class ClientHandler;
 
 class ChatRoom {
 public:
-    // Adiciona um novo cliente à sala de chat.
-    // Esta operação deve ser protegida por mutex!
     void addClient(std::shared_ptr<ClientHandler> client);
-
-    // Remove um cliente da sala de chat (quando ele se desconecta).
-    // Esta operação também deve ser protegida por mutex!
     void removeClient(std::shared_ptr<ClientHandler> client);
-
-    // Envia uma mensagem para todos os clientes na sala, exceto o remetente.
-    // Esta é a função de broadcast e também precisa de um mutex.
     void broadcastMessage(const std::string& message, int senderSocket);
-
+    void sendHistoryToClient(std::shared_ptr<ClientHandler> client);
+    bool sendPrivateMessage(const std::string& sender, const std::string& recipientName, const std::string& message);
+    std::vector<std::string> getOnlineUsers();
 private:
-    std::vector<std::shared_ptr<ClientHandler>> m_clients; // Lista de todos os clientes conectados
-    std::mutex m_mutex;                                    // O cadeado para proteger a lista de clientes
+    std::vector<std::shared_ptr<ClientHandler>> m_clients;
+    std::mutex m_mutex;
+    std::deque<std::string> m_messageHistory;
+    const size_t MAX_HISTORY_SIZE = 10;
 };

@@ -5,51 +5,65 @@
 #include <sys/socket.h>
 #include <iostream>
 #include <string>
+#include <sstream>
 
-ClientHandler::ClientHandler(int clientSocket, ChatRoom& room)
-    : m_clientSocket(clientSocket), m_chatRoom(room) {}
-
-ClientHandler::~ClientHandler() {
-    close(m_clientSocket);
-}
+ClientHandler::ClientHandler(int c, ChatRoom& r) : m_clientSocket(c), m_chatRoom(r) {}
+ClientHandler::~ClientHandler() { close(m_clientSocket); }
+std::string ClientHandler::getUsername() const { return m_username; }
+int ClientHandler::getSocket() const { return m_clientSocket; }
 
 void ClientHandler::handleClient() {
     char buffer[4096];
     std::string partial_message;
-
-    // Loop para ler os dados do socket
     while (true) {
-        int bytesRead = recv(m_clientSocket, buffer, sizeof(buffer) - 1, 0);
-
+        int bytesRead = recv(m_clientSocket, buffer, sizeof(buffer), 0);
         if (bytesRead <= 0) {
-            // Cliente desconectado ou erro
             if (!m_username.empty()) {
-                m_chatRoom.broadcastMessage("[SERVIDOR]: " + m_username + " saiu do chat.", -1);
+                m_chatRoom.broadcastMessage("[SERVIDOR]: " + m_username + " saiu.", -1);
                 Logger::getInstance().log("Utilizador " + m_username + " desconectado.");
             }
             m_chatRoom.removeClient(shared_from_this());
             break;
         }
-
-        buffer[bytesRead] = '\0';
-        partial_message += buffer;
-
-        // Procura por mensagens completas (terminadas em '\n')
+        partial_message.append(buffer, bytesRead);
         size_t pos;
         while ((pos = partial_message.find('\n')) != std::string::npos) {
-            std::string complete_message = partial_message.substr(0, pos);
+            std::string command = partial_message.substr(0, pos);
             partial_message.erase(0, pos + 1);
-
             if (m_username.empty()) {
-                // A primeira mensagem é sempre o nome de utilizador
-                m_username = complete_message;
+                m_username = command;
+                m_chatRoom.sendHistoryToClient(shared_from_this());
                 m_chatRoom.broadcastMessage("[SERVIDOR]: " + m_username + " entrou no chat.", -1);
-                Logger::getInstance().log("Utilizador " + m_username + " ligado com socket " + std::to_string(m_clientSocket));
+                Logger::getInstance().log("Utilizador " + m_username + " ligado.");
             } else {
-                // As mensagens seguintes são do chat
-                if (!complete_message.empty()) {
-                    std::string fullMessage = "[" + m_username + "]: " + complete_message;
-                    m_chatRoom.broadcastMessage(fullMessage, m_clientSocket);
+                if (command.empty()) continue;
+                if (command[0] == '/') {
+                    std::istringstream iss(command);
+                    std::string cmd, recipient, msg;
+                    iss >> cmd;
+                    if (cmd == "/w" || cmd == "/whisper") {
+                        iss >> recipient;
+                        std::getline(iss, msg);
+                        if (!msg.empty() && msg[0] == ' ') msg = msg.substr(1);
+                        if (!recipient.empty() && !msg.empty()) {
+                            if (!m_chatRoom.sendPrivateMessage(m_username, recipient, msg)) {
+                                sendMessage("[SERVIDOR]: Utilizador '" + recipient + "' não encontrado.");
+                            } else {
+                                sendMessage("[Você para " + recipient + "]: " + msg);
+                            }
+                        } else {
+                            sendMessage("[SERVIDOR]: Uso: /w <utilizador> <mensagem>");
+                        }
+                    } else if (cmd == "/list") {
+                        auto users = m_chatRoom.getOnlineUsers();
+                        std::string userListStr = "Online (" + std::to_string(users.size()) + "): ";
+                        for (size_t i = 0; i < users.size(); ++i) userListStr += users[i] + (i == users.size() - 1 ? "" : ", ");
+                        sendMessage("[SERVIDOR]: " + userListStr);
+                    } else {
+                        sendMessage("[SERVIDOR]: Comando desconhecido. Use /w ou /list.");
+                    }
+                } else {
+                    m_chatRoom.broadcastMessage("[" + m_username + "]: " + command, m_clientSocket);
                 }
             }
         }
@@ -57,11 +71,6 @@ void ClientHandler::handleClient() {
 }
 
 void ClientHandler::sendMessage(const std::string& message) {
-    // Adicionamos '\n' aqui para garantir que o cliente sempre recebe linhas completas
     std::string formatted_message = message + "\n";
     send(m_clientSocket, formatted_message.c_str(), formatted_message.length(), 0);
-}
-
-int ClientHandler::getSocket() const {
-    return m_clientSocket;
 }
